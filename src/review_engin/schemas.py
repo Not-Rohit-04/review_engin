@@ -1,0 +1,79 @@
+import uuid
+from datetime import datetime
+from pydantic import BaseModel, ConfigDict, Field
+from typing import Literal
+
+
+class ProductCreate(BaseModel):
+    model_config = ConfigDict(str_strip_whitespace=True)
+    sku: str = Field(..., min_length=1, max_length=64)
+    name: str = Field(..., min_length=1, max_length=255)
+    category: str = Field(..., min_length=1, max_length=100)
+
+
+class ProductResponse(ProductCreate):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: uuid.UUID
+    created_at: datetime
+
+
+class SellerCreate(BaseModel):
+    model_config = ConfigDict(str_strip_whitespace=True)
+
+    name: str = Field(..., min_length=1, max_length=255)
+    city: str = Field(..., min_length=1, max_length=100)
+    state: str = Field(..., min_length=1, max_length=100)
+
+
+class SellerResponse(SellerCreate):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: uuid.UUID
+    is_verified: bool
+    created_at: datetime
+
+
+class ReviewAspectCreate(BaseModel):
+    model_config = ConfigDict(str_strip_whitespace=True)
+
+    aspect: str = Field(..., min_length=1, max_length=50)
+    rating: int = Field(..., ge=1, le=5)
+    sentiment: Literal["positive", "neutral", "negative"]
+    snippet: str | None = None
+
+
+class ReviewAspectResponse(ReviewAspectCreate):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: uuid.UUID
+    review_id: uuid.UUID
+
+
+class ReviewCreate(BaseModel):
+
+    model_config = ConfigDict(str_strip_whitespace=True)
+
+    product_id: uuid.UUID
+    seller_id: uuid.UUID
+
+    reviewer_city: str = Field(..., min_length=1, max_length=100)
+    reviewer_state: str = Field(..., min_length=1, max_length=100)
+    pincode: str | None = Field(default=None, max_length=10)
+    overall_rating: int = Field(..., ge=1, le=5)
+    title: str = Field(..., min_length=1, max_length=200)
+    body: str = Field(..., min_length=1)
+
+    aspects: list[ReviewAspectCreate] = Field(default_factory=list)
+
+
+class ReviewResponse(ReviewCreate):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: uuid.UUID
+
+    is_verified: bool
+
+    created_at: datetime
+
+    aspects: list[ReviewAspectCreate] = Field(default_factory=list)
