@@ -6,7 +6,7 @@ from typing import Literal
 
 class ProductCreate(BaseModel):
     model_config = ConfigDict(str_strip_whitespace=True)
-    sku: str = Field(..., min_length=1, max_length=64)
+
     name: str = Field(..., min_length=1, max_length=255)
     category: str = Field(..., min_length=1, max_length=100)
 
@@ -15,6 +15,7 @@ class ProductResponse(ProductCreate):
     model_config = ConfigDict(from_attributes=True)
 
     id: uuid.UUID
+    sku: str
     created_at: datetime
 
 
