@@ -87,7 +87,7 @@ class AspectSummary(BaseModel):
     neutral: int
 
 
-class ProductSummary(BaseModel):
+class ProductAnalyticalSummary(BaseModel):
     product_id: uuid.UUID
     total_reviews: int
     avg_rating: float | None
@@ -95,7 +95,7 @@ class ProductSummary(BaseModel):
     aspects: list[AspectSummary]
 
 
-class SellerSummary(BaseModel):
+class SellerBreakdown(BaseModel):
     seller_id: uuid.UUID
     seller_name: str
     is_verified: bool
@@ -108,4 +108,3 @@ class LocationBreakdown(BaseModel):
     state: str
     review_count: int
     avg_rating: float
-
