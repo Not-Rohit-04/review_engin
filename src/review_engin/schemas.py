@@ -76,3 +76,36 @@ class ReviewResponse(ReviewCreate):
     created_at: datetime
 
     aspects: list[ReviewAspectCreate] = Field(default_factory=list)
+
+
+class AspectSummary(BaseModel):
+    aspect: str
+    mention_count: int
+    avg_rating: float
+    negative: int
+    positive: int
+    neutral: int
+
+
+class ProductSummary(BaseModel):
+    product_id: uuid.UUID
+    total_reviews: int
+    avg_rating: float | None
+    rating_distribution: dict[int, int]
+    aspects: list[AspectSummary]
+
+
+class SellerSummary(BaseModel):
+    seller_id: uuid.UUID
+    seller_name: str
+    is_verified: bool
+    review_count: int
+    avg_rating: float | None
+
+
+class LocationBreakdown(BaseModel):
+    city: str
+    state: str
+    review_count: int
+    avg_rating: float
+
