@@ -5,9 +5,9 @@ from ..schemas import (
     ProductAnalyticalSummary,
     AspectSummary,
     LocationBreakdown,
-    SellerSummary,
+    SellerBreakdown,
 )
-from ..models import Product, ReviewAspect, Review
+from ..models import Product, ReviewAspect, Review, Seller
 from sqlalchemy import func, select
 
 router = APIRouter(prefix="/analytics", tags=["Analytics"])
@@ -88,3 +88,71 @@ async def get_product_summary(
             for row in aspect_rows
         ],
     )
+
+
+@router.get("/product/{product_id}/by-seller", response_model=list[SellerBreakdown])
+async def get_product_by_seller(
+    db: Dbsession,
+    product_id: uuid.UUID,
+):
+    await _ensure_product_exists(product_id=product_id, db=db)
+
+    stmt = (
+        select(
+            Seller.id.label("seller_id"),
+            Seller.name.label("seller_name"),
+            Seller.is_verified.label("is_verified"),
+            func.count(Review.id).label("review_count"),
+            func.avg(Review.overall_rating).label("avg_rating"),
+        )
+        .join(Review, Review.seller_id == Seller.id)
+        .where(Review.product_id == product_id)
+        .group_by(Seller.id, Seller.name, Seller.is_verified)
+        .order_by(func.avg(Review.overall_rating).desc(), func.count(Review.id).desc())
+    )
+
+    rows = await db.execute(stmt)
+
+    return [
+        SellerBreakdown(
+            seller_id=row.seller_id,
+            seller_name=row.seller_name,
+            is_verified=row.is_verified,
+            review_count=row.review_count,
+            avg_rating=round(float(row.avg_rating), 2),
+        )
+        for row in rows
+    ]
+
+
+@router.get("/product/{product_id}/by-location", response_model=list[LocationBreakdown])
+async def get_product_by_location(
+    product_id: uuid.UUID,
+    db: Dbsession,
+):
+    city_expr = func.initcap(Review.reviewer_city)
+    state_expr = func.initcap(Review.reviewer_state)
+
+    stmt = (
+        select(
+            city_expr.label("city"),
+            state_expr.label("state"),
+            func.count(Review.id).label("review_count"),
+            func.avg(Review.overall_rating).label("avg_rating"),
+        )
+        .where(Review.product_id == product_id)
+        .group_by(city_expr, state_expr)
+        .order_by(func.count(Review.id).desc())
+    )
+
+    rows = (await db.execute(stmt)).all()
+
+    return [
+        LocationBreakdown(
+            city=row.city,
+            state=row.state,
+            review_count=row.review_count,
+            avg_rating=round(float(row.avg_rating), 2),
+        )
+        for row in rows
+    ]
