@@ -23,7 +23,7 @@ def generate_sku(category: str):
 
 @router.post("/", response_model=ProductResponse, status_code=status.HTTP_201_CREATED)
 async def create_product(payload: ProductCreate, db: Dbsession):
-    product = Product(**payload.dump(), sku=generate_sku(payload.category))
+    product = Product(**payload.model_dump(), sku=generate_sku(payload.category))
     db.add(product)
 
     try:
@@ -58,7 +58,7 @@ async def get_product(
     return result.scalars().all()
 
 
-@router.get("/{product_id}", response_model=list[ProductResponse])
+@router.get("/{product_id}", response_model=ProductResponse)
 async def get_product_by_id(product_id: uuid.UUID, db: Dbsession):
     product = await db.get(Product, product_id)
     if not product:
