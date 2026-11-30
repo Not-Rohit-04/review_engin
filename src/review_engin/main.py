@@ -5,7 +5,7 @@ from sqlalchemy import text
 from typing import Annotated
 from sqlalchemy.ext.asyncio import AsyncSession
 import logging
-from .routers import products,seller
+from .routers import products,seller,review
 
 
 @asynccontextmanager
@@ -17,6 +17,7 @@ async def lifespan(app: FastAPI):
 app = FastAPI(title="Review Engin Api", lifespan=lifespan)
 app.include_router(products.router)
 app.include_router(seller.router)
+app.include_router(review.router)
 
 
 @app.get("/health", tags=["Health"])
