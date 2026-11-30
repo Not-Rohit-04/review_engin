@@ -100,9 +100,6 @@ class Review(Base):
     title: Mapped[str] = mapped_column(String(200))
     body: Mapped[str] = mapped_column(Text)
 
-    verified_purchase: Mapped[bool] = mapped_column(
-        Boolean, default=False, server_default=text("false")
-    )
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now()
     )
