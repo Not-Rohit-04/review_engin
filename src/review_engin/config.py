@@ -9,6 +9,8 @@ class Settings(BaseSettings):
         env_file=".env",
         extra="ignore",
     )
+    gemini_api_key: str | None = None
+    gemini_model: str = "gemini-3.5-flash-lite"
 
 
 settings = Settings()
