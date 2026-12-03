@@ -9,6 +9,7 @@ from sqlalchemy.orm import selectinload
 from ..models import Product, Seller, Review, ReviewAspect
 from .products import Dbsession
 from ..schemas import ReviewCreate, ReviewResponse
+from ..services.aspect_extractor import extract_aspects
 
 router = APIRouter(prefix="/reviews", tags=["Reviews"])
 
@@ -26,11 +27,17 @@ async def create_review(
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND, detail="Seller Not Found."
         )
+        
+    aspects_to_save = playload.aspects
+    
+    if not aspects_to_save:
+        aspects_to_save = await extract_aspects(title=playload.title,body=playload.body)
+        
 
     review_data = playload.model_dump(exclude={"aspects"})
     review = Review(
         **review_data,
-        aspects=[ReviewAspect(**a.model_dump()) for a in playload.aspects],
+        aspects=[ReviewAspect(**a.model_dump()) for a in aspects_to_save],
     )
     db.add(review)
 
