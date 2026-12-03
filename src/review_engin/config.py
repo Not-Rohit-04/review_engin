@@ -11,6 +11,7 @@ class Settings(BaseSettings):
     )
     gemini_api_key: str | None = None
     gemini_model: str = "gemini-3.5-flash-lite"
+    test_database_url : Secret[PostgresDsn] | None = None
 
 
 settings = Settings()
