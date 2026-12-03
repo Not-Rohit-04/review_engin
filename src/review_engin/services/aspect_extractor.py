@@ -1,0 +1,90 @@
+from typing import Literal
+from pydantic import BaseModel,Field,ValidationError
+from google import genai
+from google.genai import types
+from ..config import settings
+import logging
+from ..schemas import ReviewAspectCreate
+
+logger = logging.getLogger(__name__)
+
+SYSTEM_INSTRUCITONS = """
+You extract product review aspects from e-commerce reviews.
+Rules:
+- Only extract aspects explicitly mentioned in the title or body.
+- Use short, lowercase snake_case aspect names (e.g. delivery, sound_quality, packaging, battery_life, build_quality, seller_service).
+- Each aspect name must be unique in the list.
+- Rate each aspect from 1 to 5 based only on the reviewer's tone for that aspect.
+- Copy a short exact snippet from the review text as evidence.
+- If no specific aspects are mentioned, return an empty list.
+"""
+
+class ExtrectedAspects(BaseModel):
+    aspect : str = Field(description="Short lowercase snake_case topic name, e.g. delivery or sound_quality")
+    
+    rating : int = Field(ge=1,le=5,description="Inferred 1 to 5 star rating for this specific aspect")
+    
+    sentiment : Literal['positive','negative','neutral']
+    
+    snippet : str = Field(description="Short verbatim quote from the review supporting this aspect")
+
+class ExtractionResults(BaseModel):
+    aspects : list[ExtrectedAspects]
+    
+async def _call_gemini(title : str | None,body : str) -> str | None:
+    if not settings.gemini_api_key:
+        return None
+    
+    prompt = f'Title : {title or ''}\nBody : {body}'
+    
+    try : 
+        
+        async with genai.Client(api_key=settings.gemini_api_key).aio as aclinte:
+            response = await aclinte.models.generate_content(
+                model=settings.gemini_model,
+                contents=prompt,
+                config=types.GenerateContentConfig(
+                    system_instruction=SYSTEM_INSTRUCITONS,
+                    response_mime_type="application/json",
+                    response_schema=ExtractionResults,
+                    temperature=0.1,
+                ),
+            )
+    except Exception: 
+        logger.exception("Gemini aspect extraction failed.")
+        return None
+    
+    return response.text
+
+async def extract_aspects(title : str | None , body : str ) -> list[ReviewAspectCreate]:
+    
+    raw_json = await _call_gemini(title=title,body=body)
+    
+    if not raw_json:
+        return []
+    
+    try : 
+        parsed = ExtractionResults.model_validate_json(raw_json)
+    except ValidationError:
+        logger.exception("Gemini returned invalid aspect JSON: %s", raw_json)
+        return []
+    
+    seen : set[str] = set()
+    cleaned : list[ReviewAspectCreate] = []
+    
+    for item in parsed.aspects:
+        key = item.aspect.strip().lower()
+        if not key or key in seen:
+            continue    
+        seen.add(key)
+        cleaned.append(
+            ReviewAspectCreate(
+                aspect=key,
+                rating=item.rating,
+                sentiment=item.sentiment,
+                snippet=item.snippet.strip(),
+            )
+        )
+        
+    return cleaned
+        
