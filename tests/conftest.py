@@ -3,9 +3,9 @@ from httpx import ASGITransport, AsyncClient
 from sqlalchemy.pool import NullPool
 from sqlalchemy.ext.asyncio import AsyncSession, create_async_engine, async_sessionmaker
 
-from ..database import Base, get_async_session
-from ..main import app
-from ..config import settings
+from src.review_engin.database import Base, get_async_session
+from src.review_engin.main import app
+from src.review_engin.config import settings
 
 
 @pytest.fixture
@@ -16,12 +16,12 @@ async def db_session():
 
     engine = create_async_engine(
         str(settings.test_database_url.get_secret_value()),
-        pool_class=NullPool,
+        poolclass=NullPool,
     )
 
     async with engine.begin() as conn:
-        await conn.run_sync(Base.metadata.drop_all())
-        await conn.run_sync(Base.metadata.create_all())
+        await conn.run_sync(Base.metadata.drop_all)
+        await conn.run_sync(Base.metadata.create_all)
 
     test_session_local = async_sessionmaker(
         bind=engine,
@@ -29,11 +29,11 @@ async def db_session():
         class_=AsyncSession,
     )
 
-    async with test_session_local as session:
+    async with test_session_local() as session:
         yield session
 
     async with engine.begin() as conn:
-        await conn.run_sync(Base.metadata.drop_all())
+        await conn.run_sync(Base.metadata.drop_all)
 
     await engine.dispose()
 
@@ -45,7 +45,7 @@ async def client(db_session: AsyncSession):
 
     app.dependency_overrides[get_async_session] = override_get_async_session
 
-    async with AsyncClient(transport=ASGITransport, base_url="http://test") as ac:
+    async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as ac:
         yield ac
 
     app.dependency_overrides.clear()
