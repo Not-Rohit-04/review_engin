@@ -167,3 +167,27 @@ async def test_empty_product_summary(client: AsyncClient):
     assert data["rating_distribution"] == {"1": 0, "2": 0, "3": 0, "4": 0, "5": 0}
 
     assert data["aspects"] == []
+
+
+async def test_get_product_by_seller(client: AsyncClient):
+    product_id, seller_a, seller_b = await _seed_analytics_data(client)
+
+    response = await client.get(f"/analytics/products/{product_id}/by-seller")
+
+    assert response.status_code == 200
+
+    data = response.json()
+    assert len(data) == 2
+
+    assert data[0]["seller_id"] == seller_a
+    assert data[0]["seller_name"] == "Airpod House"
+    assert data[0]["review_count"] == 2
+    assert data[0]["avg_rating"] == 5
+    assert data[0]["is_verified"] is False
+
+    assert data[1]["seller_id"] == seller_b
+    assert data[1]["seller_name"] == "Earbuds House"
+    assert data[1]["review_count"] == 1
+    assert data[1]["avg_rating"] == 3
+    assert data[1]["is_verified"] is False
+
