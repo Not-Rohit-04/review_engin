@@ -215,7 +215,7 @@ async def test_get_product_by_location(client: AsyncClient):
 
 
 async def test_non_exists_product(client: AsyncClient):
-    product_id = "00000000-0000-0000-0000-000000000000"
+    product_id = uuid.uuid4()
 
     summary = await client.get(f"/analytics/products/{product_id}/summary")
     assert summary.status_code == 404
