@@ -36,6 +36,44 @@ async def test_422_error(client: AsyncClient):
     seller_id = await client.get(f"/seller/{BAD_UUID}")
     assert seller_id.status_code == 422
 
-    review = await client.post("/review", json={})
+    review = await client.post("/reviews/", json={})
 
     assert review.status_code == 422
+
+
+async def test_review_overall_rating_out_of_bounds(client: AsyncClient):
+    for bad_rating in (0, 6):
+        payload = {
+            "product_id": str(uuid.uuid4()),
+            "seller_id": str(uuid.uuid4()),
+            "overall_rating": bad_rating,
+            "title": "Test title",
+            "body": "Test body",
+            "reviewer_city": "Jaipur",
+            "reviewer_state": "Rajasthan",
+        }
+        response = await client.post("/reviews/", json=payload)
+        assert response.status_code == 422
+        assert any("overall_rating" in err["loc"] for err in response.json()["detail"])
+
+
+async def test_review_invalid_aspect_values(client: AsyncClient):
+    bad_aspects = [
+        {"aspect": "delivery", "rating": 0, "sentiment": "negative"},
+        {"aspect": "delivery", "rating": 6, "sentiment": "positive"},
+        {"aspect": "delivery", "rating": 3, "sentiment": "angry"},
+    ]
+
+    for aspect in bad_aspects:
+        payload = {
+            "product_id": str(uuid.uuid4()),
+            "seller_id": str(uuid.uuid4()),
+            "overall_rating": 4,
+            "title": "Test title",
+            "body": "Test body",
+            "reviewer_city": "Jaipur",
+            "reviewer_state": "Rajasthan",
+            "aspects": [aspect],
+        }
+        response = await client.post("/reviews/", json=payload)
+        assert response.status_code == 422
