@@ -80,7 +80,7 @@ async def get_product_summary(
             AspectSummary(
                 aspect=row.aspect,
                 mention_count=row.mention_count,
-                avg_rating=round(float(avg_rating), 2),
+                avg_rating=round(float(row.avg_rating), 2),
                 positive=row.positive,
                 negative=row.negative,
                 neutral=row.neutral,
@@ -90,7 +90,7 @@ async def get_product_summary(
     )
 
 
-@router.get("/product/{product_id}/by-seller", response_model=list[SellerBreakdown])
+@router.get("/products/{product_id}/by-seller", response_model=list[SellerBreakdown])
 async def get_product_by_seller(
     db: Dbsession,
     product_id: uuid.UUID,
@@ -125,11 +125,14 @@ async def get_product_by_seller(
     ]
 
 
-@router.get("/product/{product_id}/by-location", response_model=list[LocationBreakdown])
+@router.get(
+    "/products/{product_id}/by-location", response_model=list[LocationBreakdown]
+)
 async def get_product_by_location(
     product_id: uuid.UUID,
     db: Dbsession,
 ):
+    await _ensure_product_exists(product_id=product_id, db=db)
     city_expr = func.initcap(Review.reviewer_city)
     state_expr = func.initcap(Review.reviewer_state)
 
