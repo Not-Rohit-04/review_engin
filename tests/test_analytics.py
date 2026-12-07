@@ -212,3 +212,16 @@ async def test_get_product_by_location(client: AsyncClient):
     assert data[1]["state"] == "Delhi"
     assert data[1]["review_count"] == 1
     assert data[1]["avg_rating"] == 5
+
+
+async def test_non_exists_product(client: AsyncClient):
+    product_id = "00000000-0000-0000-0000-000000000000"
+
+    summary = await client.get(f"/analytics/products/{product_id}/summary")
+    assert summary.status_code == 404
+
+    seller = await client.get(f"/analytics/products/{product_id}/by-seller")
+    assert seller.status_code == 404
+
+    location = await client.get(f"/analytics/products/{product_id}/by-location")
+    assert location.status_code == 404
