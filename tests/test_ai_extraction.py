@@ -3,6 +3,9 @@ from review_engin.schemas import ReviewAspectCreate
 from httpx import AsyncClient
 
 patch_target = "src.review_engin.routers.review.extract_aspects"
+fake_aspects = [
+    ReviewAspectCreate(aspect="sound quality", rating="4", sentiment="positive")
+]
 
 
 async def _seed_product_and_seller(client: AsyncClient) -> tuple[str, str]:
@@ -21,10 +24,6 @@ async def _seed_product_and_seller(client: AsyncClient) -> tuple[str, str]:
 
 async def test_auto_extraction(client: AsyncClient):
     product_id, seller_id = await _seed_product_and_seller(client)
-
-    fake_aspects = [
-        ReviewAspectCreate(aspect="sound quality", rating="4", sentiment="positive")
-    ]
 
     review_payload = {
         "product_id": product_id,
@@ -63,7 +62,7 @@ async def test_manual_aspect_bypass(client: AsyncClient):
         "reviewer_state": "Rajasthan",
         "aspects": [
             {
-                "aspect": "sound_quality",
+                "aspect": "sound quality",
                 "rating": 5,
                 "sentiment": "positive",
                 "snippet": "Balanced sound",
@@ -78,6 +77,59 @@ async def test_manual_aspect_bypass(client: AsyncClient):
     mock_extract.assert_not_awaited()
     response_data = response.json()
     assert (len(response_data["aspects"])) == 1
-    assert response_data["aspects"][0]["aspect"] == "sound_quality"
+    assert response_data["aspects"][0]["aspect"] == "sound quality"
     assert response_data["aspects"][0]["sentiment"] == "positive"
 
+
+async def test_empty_list_aspect(client: AsyncClient):
+    product_id, seller_id = await _seed_product_and_seller(client)
+
+    review_playload = {
+        "product_id": product_id,
+        "seller_id": seller_id,
+        "overall_rating": 5,
+        "title": "Clean vocals",
+        "body": "Balanced sound and solid build quality.",
+        "reviewer_city": "Jaipur",
+        "reviewer_state": "Rajasthan",
+        "aspects": [],
+    }
+
+    with patch(patch_target, new_callable=AsyncMock) as mock_extract:
+        mock_extract.return_value = fake_aspects
+
+        response = await client.post("/reviews/", json=review_playload)
+
+    assert response.status_code == 201
+    mock_extract.assert_awaited_once()
+    response_data = response.json()
+    assert (len(response_data["aspects"])) == 1
+    assert response_data["aspects"][0]["aspect"] == "sound quality"
+    assert response_data["aspects"][0]["sentiment"] == "positive"
+
+
+async def test_fallback_ai_returns_nothing(client: AsyncClient):
+    product_id, seller_id = await _seed_product_and_seller(client)
+
+    review_playload = {
+        "product_id": product_id,
+        "seller_id": seller_id,
+        "overall_rating": 5,
+        "title": "Clean vocals",
+        "body": "Balanced sound and solid build quality.",
+        "reviewer_city": "Jaipur",
+        "reviewer_state": "Rajasthan",
+        "aspects": [],
+    }
+
+    with patch(patch_target, new_callable=AsyncMock) as mock_extract:
+        mock_extract.return_value = []
+
+        response = await client.post("/reviews/", json=review_playload)
+
+    assert response.status_code == 201
+    mock_extract.assert_awaited_once()
+    response_data = response.json()
+    assert response_data['aspects'] == []
+    assert 'id' in response_data
+    assert 'created_at' in response_data
