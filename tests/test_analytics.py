@@ -191,3 +191,24 @@ async def test_get_product_by_seller(client: AsyncClient):
     assert data[1]["avg_rating"] == 3
     assert data[1]["is_verified"] is False
 
+
+async def test_get_product_by_location(client: AsyncClient):
+    product_id, seller_a, seller_b = await _seed_analytics_data(client)
+
+    response = await client.get(f"/analytics/products/{product_id}/by-location")
+
+    assert response.status_code == 200
+
+    data = response.json()
+
+    assert len(data) == 2
+
+    assert data[0]["city"] == "Jaipur"
+    assert data[0]["state"] == "Rajasthan"
+    assert data[0]["review_count"] == 2
+    assert data[0]["avg_rating"] == 4.0
+
+    assert data[1]["city"] == "Delhi"
+    assert data[1]["state"] == "Delhi"
+    assert data[1]["review_count"] == 1
+    assert data[1]["avg_rating"] == 5
