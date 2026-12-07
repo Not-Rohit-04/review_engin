@@ -147,3 +147,23 @@ async def test_product_summary(client: AsyncClient):
         "negative": 0,
         "neutral": 0,
     }
+
+
+async def test_empty_product_summary(client: AsyncClient):
+    product = await client.post(
+        "/product/", json={"name": "Iphone", "category": "Smartphone"}
+    )
+
+    assert product.status_code == 201
+    product_id = product.json()["id"]
+
+    response = await client.get(f"/analytics/products/{product_id}/summary")
+    assert response.status_code == 200
+    data = response.json()
+
+    assert data["product_id"] == product_id
+    assert data["total_reviews"] == 0
+    assert data["avg_rating"] == None
+    assert data["rating_distribution"] == {"1": 0, "2": 0, "3": 0, "4": 0, "5": 0}
+
+    assert data["aspects"] == []
