@@ -44,6 +44,9 @@ async def test_auto_extraction(client: AsyncClient):
 
     response_data = response.json()
     mock_extract.assert_awaited_once()
+    mock_extract.assert_awaited_once_with(
+        title=review_payload["title"], body=review_payload["body"]
+    )
     assert (len(response_data["aspects"])) == 1
     assert response_data["aspects"][0]["aspect"] == "sound quality"
     assert response_data["aspects"][0]["sentiment"] == "positive"
@@ -130,6 +133,6 @@ async def test_fallback_ai_returns_nothing(client: AsyncClient):
     assert response.status_code == 201
     mock_extract.assert_awaited_once()
     response_data = response.json()
-    assert response_data['aspects'] == []
-    assert 'id' in response_data
-    assert 'created_at' in response_data
+    assert response_data["aspects"] == []
+    assert "id" in response_data
+    assert "created_at" in response_data
