@@ -55,7 +55,7 @@ async def get_seller_by_id(
     seller_id : uuid.UUID,
 ):
     seller = await db.get(Seller,seller_id)
-    if not seller_id :
+    if not seller :
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
             detail="Seller not found"
