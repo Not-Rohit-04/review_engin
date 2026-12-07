@@ -48,3 +48,36 @@ async def test_auto_extraction(client: AsyncClient):
     assert (len(response_data["aspects"])) == 1
     assert response_data["aspects"][0]["aspect"] == "sound quality"
     assert response_data["aspects"][0]["sentiment"] == "positive"
+
+
+async def test_manual_aspect_bypass(client: AsyncClient):
+    product_id, seller_id = await _seed_product_and_seller(client)
+
+    review_payload = {
+        "product_id": product_id,
+        "seller_id": seller_id,
+        "overall_rating": 5,
+        "title": "Clean vocals",
+        "body": "Balanced sound and solid build quality.",
+        "reviewer_city": "Jaipur",
+        "reviewer_state": "Rajasthan",
+        "aspects": [
+            {
+                "aspect": "sound_quality",
+                "rating": 5,
+                "sentiment": "positive",
+                "snippet": "Balanced sound",
+            }
+        ],
+    }
+
+    with patch(patch_target, new_callable=AsyncMock) as mock_extract:
+        response = await client.post("/reviews/", json=review_payload)
+
+    assert response.status_code == 201
+    mock_extract.assert_not_awaited()
+    response_data = response.json()
+    assert (len(response_data["aspects"])) == 1
+    assert response_data["aspects"][0]["aspect"] == "sound_quality"
+    assert response_data["aspects"][0]["sentiment"] == "positive"
+
