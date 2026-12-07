@@ -4,7 +4,7 @@ from httpx import AsyncClient
 
 async def _seed_analytics_data(client: AsyncClient) -> tuple[str, str, str]:
     product = await client.post(
-        "/products/", json={"name": "Airpods", "category": "Earphones"}
+        "/product/", json={"name": "Airpods", "category": "Earphones"}
     )
 
     assert product.status_code == 201
@@ -36,7 +36,7 @@ async def _seed_analytics_data(client: AsyncClient) -> tuple[str, str, str]:
         "reviewer_state": "Rajasthan",
         "aspects": [
             {
-                "aspect": "sound_quality",
+                "aspect": "sound quality",
                 "rating": 5,
                 "sentiment": "positive",
                 "snippet": "Balanced sound",
@@ -58,7 +58,7 @@ async def _seed_analytics_data(client: AsyncClient) -> tuple[str, str, str]:
         "reviewer_state": "rajasthan",
         "aspects": [
             {
-                "aspect": "sound_quality",
+                "aspect": "sound quality",
                 "rating": 4,
                 "sentiment": "positive",
                 "snippet": "Best sound",
@@ -90,7 +90,7 @@ async def _seed_analytics_data(client: AsyncClient) -> tuple[str, str, str]:
                 "rating": 3,
                 "sentiment": "neutral",
                 "snippet": "not to bassys",
-            }
+            },
         ],
     }
 
@@ -103,3 +103,47 @@ async def _seed_analytics_data(client: AsyncClient) -> tuple[str, str, str]:
 
     return product_id, seller_a_id, seller_b_id
 
+
+async def test_product_summary(client: AsyncClient):
+    product_id, seller_a, seller_b = await _seed_analytics_data(client)
+
+    response = await client.get(f"/analytics/products/{product_id}/summary")
+    assert response.status_code == 200
+    data = response.json()
+
+    assert data["product_id"] == product_id
+    assert data["total_reviews"] == 3
+    assert data["avg_rating"] == 4.33
+    assert data["rating_distribution"] == {"1": 0, "2": 0, "3": 1, "4": 0, "5": 2}
+
+    aspects = data["aspects"]
+    assert len(aspects) == 3
+    counts = [a["mention_count"] for a in aspects]
+    assert counts == sorted(counts, reverse=True)
+
+    by_name = {a["aspect"]: a for a in aspects}
+
+    assert by_name["sound quality"] == {
+        "aspect": "sound quality",
+        "mention_count": 3,
+        "avg_rating": 4.0,
+        "positive": 2,
+        "negative": 0,
+        "neutral": 1,
+    }
+    assert by_name["delivery"] == {
+        "aspect": "delivery",
+        "mention_count": 2,
+        "avg_rating": 2.0,
+        "positive": 0,
+        "negative": 1,
+        "neutral": 1,
+    }
+    assert by_name["build quality"] == {
+        "aspect": "build quality",
+        "mention_count": 1,
+        "avg_rating": 4.0,
+        "positive": 1,
+        "negative": 0,
+        "neutral": 0,
+    }
