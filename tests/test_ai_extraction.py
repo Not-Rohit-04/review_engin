@@ -1,6 +1,7 @@
 from unittest.mock import AsyncMock, patch
 from review_engin.schemas import ReviewAspectCreate
 from httpx import AsyncClient
+from src.review_engin.services.aspect_extractor import extract_aspects
 
 patch_target = "src.review_engin.routers.review.extract_aspects"
 fake_aspects = [
@@ -136,3 +137,16 @@ async def test_fallback_ai_returns_nothing(client: AsyncClient):
     assert response_data["aspects"] == []
     assert "id" in response_data
     assert "created_at" in response_data
+
+
+async def test_aspect_extract_returns_empty_on_gemini_error():
+    with patch(
+        "src.review_engin.services.aspect_extractor.genai.Client",
+        side_effects=Exception("Gemini API down"),
+    ) as mock_client:
+        result = await extract_aspects(
+            title="Great Mobile", body="Battery lasts more than 2 days."
+        )
+
+    assert result == []
+    mock_client.assert_called_once()
