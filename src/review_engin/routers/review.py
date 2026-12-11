@@ -5,11 +5,16 @@ from fastapi import HTTPException, status, Query, APIRouter
 from sqlalchemy import select, and_
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import selectinload
+import asyncio
 
 from ..models import Product, Seller, Review, ReviewAspect
 from .products import Dbsession
 from ..schemas import ReviewCreate, ReviewResponse
-from ..services.aspect_extractor import extract_aspects
+from ..services.aspect_extractor import (
+    extract_aspects,
+    generate_embedding,
+    review_embedding_text,
+)
 
 router = APIRouter(prefix="/reviews", tags=["Reviews"])
 
@@ -27,16 +32,26 @@ async def create_review(
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND, detail="Seller Not Found."
         )
-        
+
+    embedding_text = review_embedding_text(title=playload.title, body=playload.body)
+
     aspects_to_save = playload.aspects
-    
+
     if not aspects_to_save:
-        aspects_to_save = await extract_aspects(title=playload.title,body=playload.body)
-        
+        aspects_to_save, embedding = await asyncio.gather(
+            extract_aspects(title=playload.title, body=playload.body),
+            generate_embedding(embedding_text, task_type="RETRIEVAL_DOCUMENT"),
+        )
+
+    else:
+        embedding = await generate_embedding(
+            embedding_text, task_type="RETRIEVAL_DOCUMENT"
+        )
 
     review_data = playload.model_dump(exclude={"aspects"})
     review = Review(
         **review_data,
+        embedding=embedding,
         aspects=[ReviewAspect(**a.model_dump()) for a in aspects_to_save],
     )
     db.add(review)
