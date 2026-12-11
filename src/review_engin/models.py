@@ -16,6 +16,7 @@ from sqlalchemy import (
     Text,
     UniqueConstraint,
 )
+from pgvector.sqlalchemy import Vector
 
 
 class Product(Base):
@@ -109,6 +110,8 @@ class Review(Base):
     aspects: Mapped[list["ReviewAspect"]] = relationship(
         back_populates="review", cascade="all,delete-orphan"
     )
+
+    embedding: Mapped[list[float] | None] = mapped_column(Vector(768), nullable=True)
 
 
 class ReviewAspect(Base):
