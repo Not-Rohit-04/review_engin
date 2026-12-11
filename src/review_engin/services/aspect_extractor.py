@@ -87,4 +87,38 @@ async def extract_aspects(title : str | None , body : str ) -> list[ReviewAspect
         )
         
     return cleaned
+
+EmbeddingTaskType = Literal["RETRIEVAL_DOCUMENT", "RETRIEVAL_QUERY"]
         
+def review_embedding_text(title:str|None,body:str) -> str:
+    """combine title and body so short reviews generate full context"""
+    parts = [part.strip() for part in (title,body) if part and part.strip()]
+    return "\n".join(parts)
+
+async def generate_embedding(text:str,task_type: EmbeddingTaskType ="RETRIEVAL_DOCUMENT" ) ->  list[float] | None:
+    if not settings.gemini_api_key:
+        return None
+    
+    cleaned_text = text.strip()
+    
+    if not cleaned_text:
+        return None
+    
+    try:
+        async with genai.Client(api_key=settings.gemini_api_key).aio as aclient:
+            response = await aclient.models.embed_content(
+                model=settings.gemini_embedding_model,
+                contents=cleaned_text,
+                config=types.EmbedContentConfig(
+                    task_type=task_type,
+                    output_dimensionality=settings.embedding_dimensions,
+                ),
+            )
+    except Exception:
+        logger.exception("Gemini embedding generation failed.")
+        return None
+    
+    if not response.embeddings or response.embeddings[0].values:
+        return None
+    
+    return list[response.embeddings[0].values]
