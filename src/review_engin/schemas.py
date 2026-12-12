@@ -76,10 +76,11 @@ class ReviewResponse(ReviewCreate):
     created_at: datetime
 
     aspects: list[ReviewAspectResponse] = Field(default_factory=list)
-    
+
+
 class ReviewSearchResult(BaseModel):
-    review : ReviewResponse
-    similarity : float = Field(...,ge=-1.0,le=1.0)
+    review: ReviewResponse
+    similarity: float = Field(..., ge=-1.0, le=1.0)
 
 
 class AspectSummary(BaseModel):
@@ -112,3 +113,27 @@ class LocationBreakdown(BaseModel):
     state: str
     review_count: int
     avg_rating: float
+
+
+class ProductAskRequest(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    question: str = Field(..., min_length=3, max_length=500)
+    reviewer_city: str | None = None
+    seller_id: uuid.UUID | None = None
+    top_k: int = Field(..., ge=5, le=20, default=5)
+    min_similarity: float = Field(..., default=0.3, ge=0.0, le=1.0)
+
+
+class ProductAskSource(BaseModel):
+    review_id: uuid.UUID
+    title: str
+    overall_rating: int
+    similarity: float
+
+
+class ProductAskResponse(BaseModel):
+    product_id: uuid.UUID
+    question: str
+    answer: str
+    sources: list[ProductAskSource]
