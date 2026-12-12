@@ -76,6 +76,10 @@ class ReviewResponse(ReviewCreate):
     created_at: datetime
 
     aspects: list[ReviewAspectCreate] = Field(default_factory=list)
+    
+class ReviewSearchResult(BaseModel):
+    review : ReviewResponse
+    similarity : float = Field(...,ge=-1.0,le=1.0)
 
 
 class AspectSummary(BaseModel):

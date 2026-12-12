@@ -9,7 +9,7 @@ import asyncio
 
 from ..models import Product, Seller, Review, ReviewAspect
 from .products import Dbsession
-from ..schemas import ReviewCreate, ReviewResponse
+from ..schemas import ReviewCreate, ReviewResponse, ReviewSearchResult
 from ..services.aspect_extractor import (
     extract_aspects,
     generate_embedding,
@@ -125,6 +125,55 @@ async def get_reviews(
     result = await db.execute(stmt)
 
     return result.scalars().all()
+
+
+@router.get("/search", response_model=ReviewSearchResult)
+async def search_reviews(
+    db: Dbsession,
+    q: str = Query(
+        ..., min_length=2, max_length=300, description="Semantic search query"
+    ),
+    product_id: uuid.UUID | None = None,
+    seller_id: uuid.UUID | None = None,
+    reviewer_city: str | None = None,
+    reviewer_state: str | None = None,
+    min_similarity: float = Query(default=0.3, ge=0.0, le=1.0),
+    limit: int = Query(default=10, ge=1, le=50),
+):
+    querry_embedding = await generate_embedding(q, task_type="RETRIEVAL_QUERY")
+    if not querry_embedding:
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail="Semantic search is not available at the moment.",
+        )
+
+    distance_expr = Review.embedding.cosine_distance(querry_embedding)
+    max_distance = 1.0 - min_similarity
+
+    stmt = (
+        select(Review, distance_expr.label("distance"))
+        .options(selectinload(Review.aspects))
+        .where(Review.embedding.is_not(None))
+        .where(distance_expr <= max_distance)
+    )
+
+    if product_id is not None:
+        stmt = stmt.where(Review.product_id == product_id)
+    if seller_id is not None:
+        stmt = stmt.where(Review.seller_id == seller_id)
+    if reviewer_city is not None:
+        stmt = stmt.where(Review.reviewer_city.ilike(reviewer_city.strip()))
+    if reviewer_state is not None:
+        stmt = stmt.where(Review.reviewer_state.ilike(reviewer_state.strip()))
+
+    stmt = stmt.order_by(distance_expr.asc()).limit(limit)
+    result = await db.execute(stmt)
+    rows = result.all()
+
+    return [
+        ReviewSearchResult(review=review, similarity=round(1.0 - float(distance), 4))
+        for review, distance in rows
+    ]
 
 
 @router.get("/{review_id}", response_model=ReviewResponse)
