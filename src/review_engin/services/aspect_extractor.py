@@ -118,7 +118,7 @@ async def generate_embedding(text:str,task_type: EmbeddingTaskType ="RETRIEVAL_D
         logger.exception("Gemini embedding generation failed.")
         return None
     
-    if not response.embeddings or response.embeddings[0].values:
+    if not response.embeddings or not response.embeddings[0].values:
         return None
     
-    return list[response.embeddings[0].values]
+    return list(response.embeddings[0].values)
