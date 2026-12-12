@@ -78,13 +78,6 @@ class Review(Base):
             "reviewer_state",
             "reviewer_city",
         ),
-        Index("ix_reviews_product_seller", "product_id", "seller_id"),
-        Index(
-            "ix_reviews_product_location",
-            "product_id",
-            "reviewer_state",
-            "reviewer_city",
-        ),
         Index(
             "ix_reviews_embedding_hnsw",
             "embedding",
