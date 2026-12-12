@@ -121,8 +121,8 @@ class ProductAskRequest(BaseModel):
     question: str = Field(..., min_length=3, max_length=500)
     reviewer_city: str | None = None
     seller_id: uuid.UUID | None = None
-    top_k: int = Field(..., ge=5, le=20, default=5)
-    min_similarity: float = Field(..., default=0.3, ge=0.0, le=1.0)
+    top_k: int = Field(default=3, ge=5, le=20, )
+    min_similarity: float = Field(default=0.3, ge=0.0, le=1.0)
 
 
 class ProductAskSource(BaseModel):
