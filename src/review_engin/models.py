@@ -78,6 +78,20 @@ class Review(Base):
             "reviewer_state",
             "reviewer_city",
         ),
+        Index("ix_reviews_product_seller", "product_id", "seller_id"),
+        Index(
+            "ix_reviews_product_location",
+            "product_id",
+            "reviewer_state",
+            "reviewer_city",
+        ),
+        Index(
+            "ix_reviews_embedding_hnsw",
+            "embedding",
+            postgresql_using="hnsw",
+            postgresql_with={"m": 16, "ef_construction": 64},
+            postgresql_ops={"embedding": "vector_cosine_ops"},
+        ),
     )
 
     id: Mapped[uuid.UUID] = mapped_column(
