@@ -127,7 +127,7 @@ async def get_reviews(
     return result.scalars().all()
 
 
-@router.get("/search", response_model=ReviewSearchResult)
+@router.get("/search", response_model=list[ReviewSearchResult])
 async def search_reviews(
     db: Dbsession,
     q: str = Query(

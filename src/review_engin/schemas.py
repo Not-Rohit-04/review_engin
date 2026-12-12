@@ -75,7 +75,7 @@ class ReviewResponse(ReviewCreate):
 
     created_at: datetime
 
-    aspects: list[ReviewAspectCreate] = Field(default_factory=list)
+    aspects: list[ReviewAspectResponse] = Field(default_factory=list)
     
 class ReviewSearchResult(BaseModel):
     review : ReviewResponse
