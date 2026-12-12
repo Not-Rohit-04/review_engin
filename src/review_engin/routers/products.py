@@ -7,8 +7,16 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from ..database import get_async_session
-from ..models import Product
-from ..schemas import ProductCreate, ProductResponse
+from ..models import Product, Review
+from ..schemas import (
+    ProductCreate,
+    ProductResponse,
+    ProductAskSource,
+    ProductAskRequest,
+    ProductAskResponse,
+)
+from ..services.aspect_extractor import generate_embedding
+from ..services.rag import answer_product_question
 import re
 import secrets
 
@@ -66,3 +74,79 @@ async def get_product_by_id(product_id: uuid.UUID, db: Dbsession):
             status_code=status.HTTP_404_NOT_FOUND, detail="Product not found."
         )
     return product
+
+
+@router.post("/{product_id}/ask", response_model=ProductAskResponse)
+async def ask_product(
+    product_id: uuid.UUID,
+    payload: ProductAskRequest,
+    db: Dbsession,
+):
+    product = await db.get(Product, product_id)
+    if not product:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND, detail="Product not found."
+        )
+
+    query_embedding = await generate_embedding(
+        text=payload.question, task_type="RETRIEVAL_DOCUMENT"
+    )
+
+    if query_embedding is None:
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail="Embedding service unavailable at the moment.",
+        )
+
+    distance_expr = Review.embedding.cosine_distance(query_embedding)
+    max_distance = 1.0 - payload.min_similarity
+
+    stmt = (
+        select(Review, distance_expr.label("distance"))
+        .where(
+            Review.product_id == product_id,
+            Review.embedding.is_not(None),
+            distance_expr <= max_distance,
+        )
+        .order_by(distance_expr)
+        .limit(payload.top_k)
+    )
+
+    if payload.reviewer_city:
+        stmt = stmt.where(Review.reviewer_city.ilike(payload.reviewer_city))
+    if payload.seller_id:
+        stmt = stmt.where(Review.seller_id == payload.seller_id)
+
+    result = await db.execute(stmt)
+    rows = result.all()
+
+    if not rows:
+        return ProductAskResponse(
+            product_id=product_id,
+            question=payload.question,
+            answer="Not enough matching reviews to answer this question.",
+            sources=[],
+        )
+
+    matched_review = [review for review, _ in rows]
+    answer = await answer_product_question(
+        question=payload.question, reviews=matched_review
+    )
+
+    if answer is None:
+        raise HTTPException(status_code=503, detail="AI service unavailable")
+
+    return ProductAskResponse(
+        product_id=product_id,
+        question=payload.question,
+        answer=answer,
+        sources=[
+            ProductAskSource(
+                review_id=review.id,
+                title=review.title,
+                overall_rating=review.overall_rating,
+                similarity=round(1.0 - float(distance), 4),
+            )
+            for review, distance in rows
+        ],
+    )
