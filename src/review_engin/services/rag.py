@@ -3,6 +3,7 @@ from google import genai
 from google.genai import types
 from ..config import settings
 from ..models import Review
+from collections.abc import AsyncIterator
 
 logger = logging.getLogger(__name__)
 
@@ -16,10 +17,7 @@ Rules:
 - Keep the answer concise (2-4 sentences)."""
 
 
-async def answer_product_question(question: str, reviews: list[Review]) -> str | None:
-    if not settings.gemini_api_key:
-        return None
-
+def _build_rag_prompt(question: str, reviews: list[Review]) -> str:
     content_blocks = [
         f"[Review {i}] (Rating: {r.overall_rating}/5 ,City: {r.reviewer_city})\n"
         f"Title: {r.title}\n"
@@ -28,7 +26,15 @@ async def answer_product_question(question: str, reviews: list[Review]) -> str |
     ]
 
     context = "\n\n".join(content_blocks)
-    prompt = f"Customer Reviews:\n{context}\n\nQuestion:{question}"
+
+    return f"Customer Reviews:\n{context}\n\nQuestion: {question}"
+
+
+async def answer_product_question(question: str, reviews: list[Review]) -> str | None:
+    if not settings.gemini_api_key:
+        return None
+
+    prompt = _build_rag_prompt(question, reviews)
 
     try:
         async with genai.Client(api_key=settings.gemini_api_key).aio as aclient:
@@ -45,3 +51,30 @@ async def answer_product_question(question: str, reviews: list[Review]) -> str |
         return None
 
     return response.text
+
+
+async def stream_product_question(
+    question: str, reviews: list[Review]
+) -> AsyncIterator[str]:
+    if not settings.gemini_api_key:
+        return
+
+    prompt = _build_rag_prompt(question, reviews)
+
+    try:
+        async with genai.Client(api_key=settings.gemini_api_key).aio as aclient:
+            stream = await aclient.models.generate_content_stream(
+                model=settings.gemini_model,
+                contents=prompt,
+                config=types.GenerateContentConfig(
+                    system_instruction=RAG_SYSTEM_INSTRUCTION,
+                    temperature=0.2,
+                ),
+            )
+            async for chunck in stream:
+                if chunck.text:
+                    yield chunck.text
+
+    except Exception:
+        logger.exception("Gemini grounded Q&A failed.")
+        raise
