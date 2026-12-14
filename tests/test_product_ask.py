@@ -204,3 +204,45 @@ async def test_ask_product_stream(
     assert events[2] == {"type": "chunk", "text": "and delivery delays."}
     assert events[-1] == "[DONE]"
     assert len(captured_reviews) == 2
+
+
+async def test_ask_product_stream_no_matches_skips_gemini(
+    client: AsyncClient,
+    monkeypatch: pytest.MonkeyPatch,
+):
+    monkeypatch.setattr(
+        "src.review_engin.routers.review.generate_embedding", _fake_embed
+    )
+    monkeypatch.setattr(
+        "src.review_engin.routers.products.generate_embedding", _fake_embed
+    )
+
+    gemini_called = False
+
+    async def fake_stream(question: str, reviews: list):
+        nonlocal gemini_called
+        gemini_called = True
+        yield "Should not run."
+
+    monkeypatch.setattr(
+        "src.review_engin.routers.products.stream_product_question", fake_stream
+    )
+
+    product_id = await _seed_product_with_reviews(
+        client,
+        reviews=[("Box arrived crushed", "Damaged box", "Jaipur")],
+    )
+
+    res = await client.post(
+        f"/product/{product_id}/ask/stream",
+        json={"question": "Is Battey long lasting?", "min_similarity": 0.5},
+    )
+
+    assert res.status_code == 200
+    assert gemini_called is False
+
+    events = _parse_sse(res.text)
+    assert events[0] == {"type": "sources", "sources": []}
+    assert events[1]["type"] == "chunk"
+    assert "Not enough matching reviews" in events[1]["text"]
+    assert events[-1] == "[DONE]"
