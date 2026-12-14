@@ -246,3 +246,41 @@ async def test_ask_product_stream_no_matches_skips_gemini(
     assert events[1]["type"] == "chunk"
     assert "Not enough matching reviews" in events[1]["text"]
     assert events[-1] == "[DONE]"
+
+
+async def test_ask_product_stream_midstream_error(
+    client: AsyncClient, monkeypatch: pytest.MonkeyPatch
+):
+    monkeypatch.setattr(
+        "src.review_engin.routers.review.generate_embedding", _fake_embed
+    )
+    monkeypatch.setattr(
+        "src.review_engin.routers.products.generate_embedding", _fake_embed
+    )
+
+    async def broken_stream(question: str, reviews: list):
+
+        yield "Partial answer ..."
+        raise RuntimeError("Gemini dropped connection")
+
+    monkeypatch.setattr(
+        "src.review_engin.routers.products.stream_product_question", broken_stream
+    )
+
+    product_id = await _seed_product_with_reviews(
+        client,
+        reviews=[("Box arrived crushed", "Damaged box", "Jaipur")],
+    )
+
+    res = await client.post(
+        f"/product/{product_id}/ask/stream",
+        json={"question": "Any shipping problems?", "min_similarity": 0.5},
+    )
+
+    assert res.status_code == 200
+
+    events = _parse_sse(res.text)
+    assert events[0]["type"] == "sources"
+    assert events[1] == {"type": "chunk", "text": "Partial answer ..."}
+    assert events[-1] == {"type": "error", "detail": "AI streaming interrupted."}
+    assert "[DONE]" not in events
