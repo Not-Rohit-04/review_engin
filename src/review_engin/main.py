@@ -5,7 +5,10 @@ from sqlalchemy import text
 from typing import Annotated
 from sqlalchemy.ext.asyncio import AsyncSession
 import logging
-from .routers import products,seller,review,analytics
+from .routers import products, seller, review, analytics
+from slowapi import _rate_limit_exceeded_handler
+from slowapi.errors import RateLimitExceeded
+from .limiter import limiter
 
 
 @asynccontextmanager
@@ -15,6 +18,8 @@ async def lifespan(app: FastAPI):
 
 
 app = FastAPI(title="Review Engin Api", lifespan=lifespan)
+app.state.limiter = limiter
+app.add_exception_handler(RateLimitExceeded, _rate_limit_exceeded_handler)
 app.include_router(products.router)
 app.include_router(seller.router)
 app.include_router(review.router)
