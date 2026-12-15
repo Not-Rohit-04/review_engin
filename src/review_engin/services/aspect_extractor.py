@@ -1,10 +1,12 @@
 from typing import Literal
-from pydantic import BaseModel,Field,ValidationError
+from pydantic import BaseModel, Field, ValidationError
 from google import genai
 from google.genai import types
 from ..config import settings
 import logging
 from ..schemas import ReviewAspectCreate
+import asyncio
+from .retry import gemini_retry
 
 logger = logging.getLogger(__name__)
 
@@ -19,26 +21,30 @@ Rules:
 - If no specific aspects are mentioned, return an empty list.
 """
 
+
 class ExtrectedAspects(BaseModel):
-    aspect : str = Field(description="Short lowercase snake_case topic name, e.g. delivery or sound_quality")
-    
-    rating : int = Field(ge=1,le=5,description="Inferred 1 to 5 star rating for this specific aspect")
-    
-    sentiment : Literal['positive','negative','neutral']
-    
-    snippet : str = Field(description="Short verbatim quote from the review supporting this aspect")
+    aspect: str = Field(
+        description="Short lowercase snake_case topic name, e.g. delivery or sound_quality"
+    )
+
+    rating: int = Field(
+        ge=1, le=5, description="Inferred 1 to 5 star rating for this specific aspect"
+    )
+
+    sentiment: Literal["positive", "negative", "neutral"]
+
+    snippet: str = Field(
+        description="Short verbatim quote from the review supporting this aspect"
+    )
+
 
 class ExtractionResults(BaseModel):
-    aspects : list[ExtrectedAspects]
-    
-async def _call_gemini(title : str | None,body : str) -> str | None:
-    if not settings.gemini_api_key:
-        return None
-    
-    prompt = f'Title : {title or ''}\nBody : {body}'
-    
-    try : 
-        
+    aspects: list[ExtrectedAspects]
+
+
+@gemini_retry
+async def _request_aspects_extraction(prompt: str) -> str | None:
+    async with asyncio.timeout(15):
         async with genai.Client(api_key=settings.gemini_api_key).aio as aclinte:
             response = await aclinte.models.generate_content(
                 model=settings.gemini_model,
@@ -50,32 +56,42 @@ async def _call_gemini(title : str | None,body : str) -> str | None:
                     temperature=0.1,
                 ),
             )
-    except Exception: 
-        logger.exception("Gemini aspect extraction failed.")
-        return None
-    
     return response.text
 
-async def extract_aspects(title : str | None , body : str ) -> list[ReviewAspectCreate]:
-    
-    raw_json = await _call_gemini(title=title,body=body)
-    
+
+async def _call_gemini(title: str | None, body: str) -> str | None:
+    if not settings.gemini_api_key:
+        return None
+
+    prompt = f"Title : {title or ''}\nBody : {body}"
+
+    try:
+        return await _request_aspects_extraction(prompt=prompt)
+    except Exception:
+        logger.exception("Gemini aspect extraction failed after retries.")
+        return None
+
+
+async def extract_aspects(title: str | None, body: str) -> list[ReviewAspectCreate]:
+
+    raw_json = await _call_gemini(title=title, body=body)
+
     if not raw_json:
         return []
-    
-    try : 
+
+    try:
         parsed = ExtractionResults.model_validate_json(raw_json)
     except ValidationError:
         logger.exception("Gemini returned invalid aspect JSON: %s", raw_json)
         return []
-    
-    seen : set[str] = set()
-    cleaned : list[ReviewAspectCreate] = []
-    
+
+    seen: set[str] = set()
+    cleaned: list[ReviewAspectCreate] = []
+
     for item in parsed.aspects:
         key = item.aspect.strip().lower()
         if not key or key in seen:
-            continue    
+            continue
         seen.add(key)
         cleaned.append(
             ReviewAspectCreate(
@@ -85,25 +101,30 @@ async def extract_aspects(title : str | None , body : str ) -> list[ReviewAspect
                 snippet=item.snippet.strip(),
             )
         )
-        
+
     return cleaned
 
+
 EmbeddingTaskType = Literal["RETRIEVAL_DOCUMENT", "RETRIEVAL_QUERY"]
-        
-def review_embedding_text(title:str|None,body:str) -> str:
+
+
+def review_embedding_text(title: str | None, body: str) -> str:
     """combine title and body so short reviews generate full context"""
-    parts = [part.strip() for part in (title,body) if part and part.strip()]
+    parts = [part.strip() for part in (title, body) if part and part.strip()]
     return "\n".join(parts)
 
-async def generate_embedding(text:str,task_type: EmbeddingTaskType ="RETRIEVAL_DOCUMENT" ) ->  list[float] | None:
+
+async def generate_embedding(
+    text: str, task_type: EmbeddingTaskType = "RETRIEVAL_DOCUMENT"
+) -> list[float] | None:
     if not settings.gemini_api_key:
         return None
-    
+
     cleaned_text = text.strip()
-    
+
     if not cleaned_text:
         return None
-    
+
     try:
         async with genai.Client(api_key=settings.gemini_api_key).aio as aclient:
             response = await aclient.models.embed_content(
@@ -117,8 +138,8 @@ async def generate_embedding(text:str,task_type: EmbeddingTaskType ="RETRIEVAL_D
     except Exception:
         logger.exception("Gemini embedding generation failed.")
         return None
-    
+
     if not response.embeddings or not response.embeddings[0].values:
         return None
-    
+
     return list(response.embeddings[0].values)
