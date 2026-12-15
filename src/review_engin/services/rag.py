@@ -4,6 +4,8 @@ from google.genai import types
 from ..config import settings
 from ..models import Review
 from collections.abc import AsyncIterator
+import asyncio
+from .retry import gemini_retry
 
 logger = logging.getLogger(__name__)
 
@@ -30,13 +32,8 @@ def _build_rag_prompt(question: str, reviews: list[Review]) -> str:
     return f"Customer Reviews:\n{context}\n\nQuestion: {question}"
 
 
-async def answer_product_question(question: str, reviews: list[Review]) -> str | None:
-    if not settings.gemini_api_key:
-        return None
-
-    prompt = _build_rag_prompt(question, reviews)
-
-    try:
+async def _request_product_answer(prompt: str) -> str | None:
+    async with asyncio.timeout(15):
         async with genai.Client(api_key=settings.gemini_api_key).aio as aclient:
             response = await aclient.models.generate_content(
                 model=settings.gemini_model,
@@ -46,11 +43,20 @@ async def answer_product_question(question: str, reviews: list[Review]) -> str |
                     temperature=0.2,
                 ),
             )
+    return response.text
+
+
+async def answer_product_question(question: str, reviews: list[Review]) -> str | None:
+    if not settings.gemini_api_key:
+        return None
+
+    prompt = _build_rag_prompt(question, reviews)
+
+    try:
+        return await _request_product_answer(prompt)
     except Exception:
         logger.exception("Gemini grounded Q&A failed.")
         return None
-
-    return response.text
 
 
 async def stream_product_question(
