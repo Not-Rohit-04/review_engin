@@ -5,7 +5,7 @@ from ..config import settings
 from ..models import Review
 from collections.abc import AsyncIterator
 import asyncio
-from .retry import gemini_retry
+from .retry import gemini_retry, stream_retry
 
 logger = logging.getLogger(__name__)
 
@@ -66,20 +66,26 @@ async def stream_product_question(
         return
 
     prompt = _build_rag_prompt(question, reviews)
+    yielded_any = False
 
     try:
-        async with genai.Client(api_key=settings.gemini_api_key).aio as aclient:
-            stream = await aclient.models.generate_content_stream(
-                model=settings.gemini_model,
-                contents=prompt,
-                config=types.GenerateContentConfig(
-                    system_instruction=RAG_SYSTEM_INSTRUCTION,
-                    temperature=0.2,
-                ),
-            )
-            async for chunck in stream:
-                if chunck.text:
-                    yield chunck.text
+        async for attemp in stream_retry(lambda: not yielded_any):
+            with attemp:
+                async with asyncio.timeout(20):
+                    async with genai.Client(
+                        api_key=settings.gemini_api_key
+                    ).aio as aclient:
+                        stream = await aclient.models.generate_content_stream(
+                            model=settings.gemini_model,
+                            contents=prompt,
+                            config=types.GenerateContentConfig(
+                                system_instruction=RAG_SYSTEM_INSTRUCTION,
+                                temperature=0.2,
+                            ),
+                        )
+                        async for chunck in stream:
+                            if chunck.text:
+                                yield chunck.text
 
     except Exception:
         logger.exception("Gemini grounded Q&A failed.")
