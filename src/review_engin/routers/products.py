@@ -2,7 +2,7 @@ import uuid
 from typing import Annotated
 import json
 
-from fastapi import HTTPException, status, Depends, Query, APIRouter
+from fastapi import HTTPException, status, Depends, Query, APIRouter, Request
 from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -19,6 +19,8 @@ from ..schemas import (
 )
 from ..services.aspect_extractor import generate_embedding
 from ..services.rag import answer_product_question, stream_product_question
+from ..limiter import limiter
+from ..security import verify_api_key
 import re
 import secrets
 
@@ -122,48 +124,18 @@ async def _retrieve_matching_reviews(
     return result.all()
 
 
-@router.post("/{product_id}/ask", response_model=ProductAskResponse)
+@router.post(
+    "/{product_id}/ask",
+    response_model=ProductAskResponse,
+    dependencies=[Depends(verify_api_key)],
+)
+@limiter.limit("10/minute")
 async def ask_product(
+    request: Request,
     product_id: uuid.UUID,
     payload: ProductAskRequest,
     db: Dbsession,
 ):
-    # product = await db.get(Product, product_id)
-    # if not product:
-    #     raise HTTPException(
-    #         status_code=status.HTTP_404_NOT_FOUND, detail="Product not found."
-    #     )
-
-    # query_embedding = await generate_embedding(
-    #     text=payload.question, task_type="RETRIEVAL_QUERY"
-    # )
-
-    # if query_embedding is None:
-    #     raise HTTPException(
-    #         status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
-    #         detail="Embedding service unavailable at the moment.",
-    #     )
-
-    # distance_expr = Review.embedding.cosine_distance(query_embedding)
-    # max_distance = 1.0 - payload.min_similarity
-
-    # stmt = (
-    #     select(Review, distance_expr.label("distance"))
-    #     .where(
-    #         Review.product_id == product_id,
-    #         Review.embedding.is_not(None),
-    #         distance_expr <= max_distance,
-    #     )
-    #     .order_by(distance_expr)
-    #     .limit(payload.top_k)
-    # )
-
-    # if payload.reviewer_city:
-    #     stmt = stmt.where(Review.reviewer_city.ilike(payload.reviewer_city))
-    # if payload.seller_id:
-    #     stmt = stmt.where(Review.seller_id == payload.seller_id)
-
-    # result = await db.execute(stmt)
     rows = await _retrieve_matching_reviews(
         product_id=product_id, payload=payload, db=db
     )
@@ -205,8 +177,10 @@ def _sse(data: dict | str) -> str:
     return f"data: {payload}\n\n"
 
 
-@router.post("/{product_id}/ask/stream")
+@router.post("/{product_id}/ask/stream", dependencies=[Depends(verify_api_key)])
+@limiter.limit("10/minute")
 async def ask_product_stream(
+    request: Request,
     product_id: uuid.UUID,
     payload: ProductAskRequest,
     db: Dbsession,

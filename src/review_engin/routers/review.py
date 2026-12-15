@@ -1,7 +1,7 @@
 import uuid
 from typing import Literal
 
-from fastapi import HTTPException, status, Query, APIRouter
+from fastapi import HTTPException, status, Query, APIRouter, Depends, Request
 from sqlalchemy import select, and_
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import selectinload
@@ -15,12 +15,21 @@ from ..services.aspect_extractor import (
     generate_embedding,
     review_embedding_text,
 )
+from ..security import verify_api_key
+from ..limiter import limiter
 
 router = APIRouter(prefix="/reviews", tags=["Reviews"])
 
 
-@router.post("/", response_model=ReviewResponse, status_code=status.HTTP_201_CREATED)
+@router.post(
+    "/",
+    response_model=ReviewResponse,
+    status_code=status.HTTP_201_CREATED,
+    dependencies=[Depends(verify_api_key)],
+)
+@limiter.limit("20/minute")
 async def create_review(
+    request: Request,
     db: Dbsession,
     playload: ReviewCreate,
 ):
