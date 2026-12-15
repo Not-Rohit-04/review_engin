@@ -114,6 +114,26 @@ def review_embedding_text(title: str | None, body: str) -> str:
     return "\n".join(parts)
 
 
+async def _request_embedding(
+    cleaned_text: str,
+    task_type: EmbeddingTaskType,
+) -> list[float] | None:
+
+    async with asyncio.timeout(10):
+        async with genai.Client(api_key=settings.gemini_api_key).aio as aclient:
+            response = await aclient.models.embed_content(
+                model=settings.gemini_embedding_model,
+                contents=cleaned_text,
+                config=types.EmbedContentConfig(
+                    task_type=task_type,
+                    output_dimensionality=settings.embedding_dimensions,
+                ),
+            )
+    if not response.embeddings or not response.embeddings[0].values:
+        return None
+    return list(response.embeddings[0].values)
+
+
 async def generate_embedding(
     text: str, task_type: EmbeddingTaskType = "RETRIEVAL_DOCUMENT"
 ) -> list[float] | None:
@@ -126,20 +146,7 @@ async def generate_embedding(
         return None
 
     try:
-        async with genai.Client(api_key=settings.gemini_api_key).aio as aclient:
-            response = await aclient.models.embed_content(
-                model=settings.gemini_embedding_model,
-                contents=cleaned_text,
-                config=types.EmbedContentConfig(
-                    task_type=task_type,
-                    output_dimensionality=settings.embedding_dimensions,
-                ),
-            )
+        return await _request_embedding(cleaned_text, task_type)
     except Exception:
-        logger.exception("Gemini embedding generation failed.")
+        logger.exception("Gemini embedding generation failed after retries.")
         return None
-
-    if not response.embeddings or not response.embeddings[0].values:
-        return None
-
-    return list(response.embeddings[0].values)
