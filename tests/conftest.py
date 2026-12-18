@@ -6,6 +6,7 @@ from sqlalchemy.ext.asyncio import AsyncSession, create_async_engine, async_sess
 from src.review_engin.database import Base, get_async_session
 from src.review_engin.main import app
 from src.review_engin.config import settings
+from src.review_engin.limiter import limiter
 
 
 @pytest.fixture
@@ -45,7 +46,16 @@ async def client(db_session: AsyncSession):
 
     app.dependency_overrides[get_async_session] = override_get_async_session
 
-    async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as ac:
+    async with AsyncClient(
+        transport=ASGITransport(app=app), base_url="http://test"
+    ) as ac:
         yield ac
 
     app.dependency_overrides.clear()
+
+
+@pytest.fixture(autouse=True)
+def disable_security(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(settings, "api_key", None)
+    monkeypatch.setattr(limiter, "enabled", False)
+    limiter._storage.reset()
