@@ -83,7 +83,7 @@ async def _call_gemini(title: str | None, body: str) -> str | None:
         model=settings.gemini_model,
         status="ok",
         latency_ms=(time.perf_counter() - start) * 1000,
-        usage_metdata=getattr(response, "usage_metadata", None),
+        usage_metadata=getattr(response, "usage_metadata", None),
     )
     return response.text
 
