@@ -1,12 +1,14 @@
 from typing import Literal
 from pydantic import BaseModel, Field, ValidationError
 from google import genai
+import time
 from google.genai import types
 from ..config import settings
 import logging
 from ..schemas import ReviewAspectCreate
 import asyncio
 from .retry import gemini_retry
+from ..observability import log_llm_call
 
 logger = logging.getLogger(__name__)
 
@@ -43,10 +45,10 @@ class ExtractionResults(BaseModel):
 
 
 @gemini_retry
-async def _request_aspects_extraction(prompt: str) -> str | None:
+async def _request_aspects_extraction(prompt: str) -> str:
     async with asyncio.timeout(15):
         async with genai.Client(api_key=settings.gemini_api_key).aio as aclinte:
-            response = await aclinte.models.generate_content(
+            return await aclinte.models.generate_content(
                 model=settings.gemini_model,
                 contents=prompt,
                 config=types.GenerateContentConfig(
@@ -56,7 +58,6 @@ async def _request_aspects_extraction(prompt: str) -> str | None:
                     temperature=0.1,
                 ),
             )
-    return response.text
 
 
 async def _call_gemini(title: str | None, body: str) -> str | None:
@@ -64,12 +65,27 @@ async def _call_gemini(title: str | None, body: str) -> str | None:
         return None
 
     prompt = f"Title : {title or ''}\nBody : {body}"
-
+    start = time.perf_counter()
     try:
-        return await _request_aspects_extraction(prompt=prompt)
-    except Exception:
+        response = await _request_aspects_extraction(prompt=prompt)
+    except Exception as exc:
+        log_llm_call(
+            operation="extract_aspects",
+            model=settings.gemini_model,
+            status="error",
+            latency_ms=(time.perf_counter() - start) * 1000,
+            error_type=type(exc).__name__,
+        )
         logger.exception("Gemini aspect extraction failed after retries.")
         return None
+    log_llm_call(
+        operation="extract_aspects",
+        model=settings.gemini_model,
+        status="ok",
+        latency_ms=(time.perf_counter() - start) * 1000,
+        usage_metdata=getattr(response, "usage_metadata", None),
+    )
+    return response.text
 
 
 async def extract_aspects(title: str | None, body: str) -> list[ReviewAspectCreate]:
@@ -144,9 +160,24 @@ async def generate_embedding(
 
     if not cleaned_text:
         return None
+    start = time.perf_counter()
 
     try:
-        return await _request_embedding(cleaned_text, task_type)
-    except Exception:
+        embedding = await _request_embedding(cleaned_text, task_type)
+    except Exception as exc:
+        log_llm_call(
+            operation="generate_embedding",
+            model=settings.gemini_model,
+            status="error",
+            latency_ms=(time.perf_counter() - start) * 1000,
+            error_type=type(exc).__name__,
+        )
         logger.exception("Gemini embedding generation failed after retries.")
         return None
+    log_llm_call(
+        operation="generate_embedding",
+        model=settings.gemini_embedding_model,
+        status="ok",
+        latency_ms=(time.perf_counter() - start) * 1000,
+    )
+    return embedding
