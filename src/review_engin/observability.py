@@ -31,6 +31,8 @@ def estimate_cost(
 
     return round(cost, 8)
 
+def _as_int_or_none(value: object) -> int | None:
+    return value if isinstance(value, int) and not isinstance(value, bool) else None
 
 def log_llm_call(
     *,
@@ -42,8 +44,8 @@ def log_llm_call(
     ttft_ms: float | None = None,
     error_type: str | None = None,
 ) -> None:
-    input_token = getattr(usage_metadata, "prompt_token_count", None)
-    output_token = getattr(usage_metadata, "candidates_token_count", None)
+    input_token = _as_int_or_none(getattr(usage_metadata, "prompt_token_count", None))
+    output_token = _as_int_or_none(getattr(usage_metadata, "candidates_token_count", None))
 
     payload: dict[str, Any] = {
         "event": "llm_call",
