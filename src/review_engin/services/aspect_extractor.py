@@ -21,6 +21,7 @@ Rules:
 - Rate each aspect from 1 to 5 based only on the reviewer's tone for that aspect.
 - Copy a short exact snippet from the review text as evidence.
 - If no specific aspects are mentioned, return an empty list.
+- Do NOT extract generic nouns like "product", "item", "quality", or "overall" on their own. If no specific feature (e.g. battery, delivery, sound) is mentioned, return an empty list [].
 """
 
 
