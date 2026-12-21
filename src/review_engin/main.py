@@ -17,6 +17,7 @@ async def lifespan(app: FastAPI):
     await engine.dispose()
 
 
+logging.basicConfig(level=logging.INFO, format="%(message)s")
 app = FastAPI(title="Review Engin Api", lifespan=lifespan)
 app.state.limiter = limiter
 app.add_exception_handler(RateLimitExceeded, _rate_limit_exceeded_handler)
