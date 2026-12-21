@@ -6,6 +6,8 @@ from ..models import Review
 from collections.abc import AsyncIterator
 import asyncio
 from .retry import gemini_retry, stream_retry
+import time
+from ..observability import log_llm_call
 
 logger = logging.getLogger(__name__)
 
@@ -32,10 +34,11 @@ def _build_rag_prompt(question: str, reviews: list[Review]) -> str:
     return f"Customer Reviews:\n{context}\n\nQuestion: {question}"
 
 
-async def _request_product_answer(prompt: str) -> str | None:
+@gemini_retry
+async def _request_product_answer(prompt: str) -> str:
     async with asyncio.timeout(15):
         async with genai.Client(api_key=settings.gemini_api_key).aio as aclient:
-            response = await aclient.models.generate_content(
+            return await aclient.models.generate_content(
                 model=settings.gemini_model,
                 contents=prompt,
                 config=types.GenerateContentConfig(
@@ -43,7 +46,6 @@ async def _request_product_answer(prompt: str) -> str | None:
                     temperature=0.2,
                 ),
             )
-    return response.text
 
 
 async def answer_product_question(question: str, reviews: list[Review]) -> str | None:
@@ -51,12 +53,28 @@ async def answer_product_question(question: str, reviews: list[Review]) -> str |
         return None
 
     prompt = _build_rag_prompt(question, reviews)
-
+    start = time.perf_counter()
     try:
-        return await _request_product_answer(prompt)
-    except Exception:
+        response = await _request_product_answer(prompt)
+    except Exception as exc:
+        log_llm_call(
+            operation="rag_ask",
+            model=settings.gemini_model,
+            status="error",
+            latency_ms=(time.perf_counter() - start) * 1000,
+            error_type=type(exc).__name__,
+        )
         logger.exception("Gemini grounded Q&A failed.")
         return None
+
+    log_llm_call(
+        operation="rag_ask",
+        model=settings.gemini_model,
+        status="ok",
+        latency_ms=(time.perf_counter() - start) * 1000,
+        usage_metadata=getattr(response, "usage_metadata", None),
+    )
+    return response.text
 
 
 async def stream_product_question(
@@ -67,7 +85,9 @@ async def stream_product_question(
 
     prompt = _build_rag_prompt(question, reviews)
     yielded_any = False
-
+    start = time.perf_counter()
+    ttft_ms: float | None = None
+    usage = None
     try:
         async for attemp in stream_retry(lambda: not yielded_any):
             with attemp:
@@ -83,10 +103,32 @@ async def stream_product_question(
                                 temperature=0.2,
                             ),
                         )
-                        async for chunck in stream:
-                            if chunck.text:
-                                yield chunck.text
+                        async for chunk in stream:
+                            if getattr(chunk, "usage_metdata", None) is not None:
+                                usage = chunk.usage_metadata
+                            if chunk.text:
+                                if ttft_ms is None:
+                                    ttft_ms = (time.perf_counter() - start) * 1000
+                                yielded_any = True
+                                yield chunk.text
 
-    except Exception:
+        log_llm_call(
+            operation="rag_stream",
+            model=settings.gemini_model,
+            status="ok",
+            latency_ms=(time.perf_counter() - start) * 1000,
+            ttft_ms=ttft_ms,
+            usage_metdata=usage,
+        )
+
+    except Exception as exc:
+        log_llm_call(
+            operation="rag_stream",
+            model=settings.gemini_model,
+            status="error",
+            latency_ms=(time.perf_counter() - start) * 1000,
+            ttft_ms=ttft_ms,
+            error_type=type(exc).__name__,
+        )
         logger.exception("Gemini grounded Q&A failed.")
         raise
