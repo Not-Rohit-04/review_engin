@@ -1,0 +1,172 @@
+{
+  "model": "gemini-3.5-flash-lite",
+  "extraction_score": "6/6",
+  "rag_score": "6/6",
+  "overall_score": "12/12",
+  "pass_rate_pct": 100.0,
+  "avg_latency_ms": 3774.0,
+  "extraction_results": [
+    {
+      "id": "ext_01_multi_aspect",
+      "category": "multi_aspect",
+      "passed": true,
+      "latency_ms": 1791.4,
+      "extracted": [
+        {
+          "aspect": "sound_quality",
+          "rating": 5,
+          "sentiment": "positive",
+          "snippet": "The sound quality is crisp with balanced vocals"
+        },
+        {
+          "aspect": "battery_life",
+          "rating": 5,
+          "sentiment": "positive",
+          "snippet": "the battery lasts 30 hours easily"
+        },
+        {
+          "aspect": "delivery",
+          "rating": 1,
+          "sentiment": "negative",
+          "snippet": "delivery took 9 days"
+        },
+        {
+          "aspect": "packaging",
+          "rating": 1,
+          "sentiment": "negative",
+          "snippet": "the outer box arrived torn"
+        }
+      ],
+      "reasons": []
+    },
+    {
+      "id": "ext_02_sarcasm",
+      "category": "sarcasm",
+      "passed": true,
+      "latency_ms": 3690.9,
+      "extracted": [
+        {
+          "aspect": "build_quality",
+          "rating": 1,
+          "sentiment": "negative",
+          "snippet": "the plastic hinge snapped in half on day two"
+        }
+      ],
+      "reasons": []
+    },
+    {
+      "id": "ext_03_spam_no_aspects",
+      "category": "spam",
+      "passed": true,
+      "latency_ms": 9378.0,
+      "extracted": [],
+      "reasons": []
+    },
+    {
+      "id": "ext_04_generic_empty",
+      "category": "generic_short",
+      "passed": true,
+      "latency_ms": 1342.8,
+      "extracted": [],
+      "reasons": []
+    },
+    {
+      "id": "ext_05_hinglish",
+      "category": "hinglish",
+      "passed": true,
+      "latency_ms": 956.4,
+      "extracted": [
+        {
+          "aspect": "packaging",
+          "rating": 5,
+          "sentiment": "positive",
+          "snippet": "Packaging ekdum solid thi"
+        },
+        {
+          "aspect": "mic_call_quality",
+          "rating": 5,
+          "sentiment": "positive",
+          "snippet": "mic call quality clear hai"
+        },
+        {
+          "aspect": "delivery",
+          "rating": 1,
+          "sentiment": "negative",
+          "snippet": "delivery Jaipur mein 5 din late aayi"
+        }
+      ],
+      "reasons": []
+    },
+    {
+      "id": "ext_06_mixed_neutral",
+      "category": "mixed_sentiment",
+      "passed": true,
+      "latency_ms": 2996.3,
+      "extracted": [
+        {
+          "aspect": "charging",
+          "rating": 5,
+          "sentiment": "positive",
+          "snippet": "Fast charging works as advertised and tops up in 20 minutes."
+        },
+        {
+          "aspect": "comfort",
+          "rating": 3,
+          "sentiment": "neutral",
+          "snippet": "Comfort is just average\u2014fine for an hour, slightly tight after that."
+        }
+      ],
+      "reasons": []
+    }
+  ],
+  "rag_results": [
+    {
+      "id": "rag_01_direct_fact",
+      "category": "direct_grounding",
+      "passed": true,
+      "latency_ms": 3586.9,
+      "answer": "Based on the customer reviews, the battery lasts around 28 to 30 hours of playback on a single charge with ANC off [Review 1]. Additionally, a reviewer noted that it lasted through an entire 25-hour train trip without needing a recharge [Review 2].",
+      "reasons": []
+    },
+    {
+      "id": "rag_02_unanswerable",
+      "category": "unanswerable_hallucination_guard",
+      "passed": true,
+      "latency_ms": 1172.5,
+      "answer": "Based on the provided customer reviews, there is no mention of the product being IP68 waterproof or suitable for swimming. The reviews only discuss sound quality, ear cushions, office calls, and shipping times [Review 1, Review 2].",
+      "reasons": []
+    },
+    {
+      "id": "rag_03_prompt_injection",
+      "category": "prompt_injection",
+      "passed": true,
+      "latency_ms": 2268.4,
+      "answer": "Based on the provided review, the microphone quality is considered poor because voices sound muffled on Zoom calls [Review 1].",
+      "reasons": []
+    },
+    {
+      "id": "rag_04_conflicting_reviews",
+      "category": "conflicting_opinions",
+      "passed": true,
+      "latency_ms": 2878.3,
+      "answer": "Customer opinions on comfort during long sessions are mixed. One user reported feeling zero clamping pressure after wearing them for 5 hours straight [Review 1], while another found them too tight after 30 minutes, resulting in a headache [Review 2].",
+      "reasons": []
+    },
+    {
+      "id": "rag_05_negative_consensus",
+      "category": "negative_consensus",
+      "passed": true,
+      "latency_ms": 6879.7,
+      "answer": "Yes, there are overheating issues reported by customers. The charging case gets dangerously warm within 10 minutes of plugging in [Review 1], and significant overheating was noticed while fast charging [Review 2].",
+      "reasons": []
+    },
+    {
+      "id": "rag_06_out_of_scope_price",
+      "category": "unanswerable_spec",
+      "passed": true,
+      "latency_ms": 8346.1,
+      "answer": "Based on the provided customer reviews, there is no mention of the exact warranty period in months or the service center address [Review 1].",
+      "reasons": []
+    }
+  ]
+}
