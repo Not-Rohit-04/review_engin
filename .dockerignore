@@ -1,9 +1,26 @@
-.venv
-__pycache__
-*.pyc
-.pytest_cache
-.coverage
-.git
-.github
+# Version control & CI
+.git/
+.gitignore
+.github/
+
+# Virtual environments & secrets
+.venv/
 .env
-tests
+.env.*
+
+# Python caches & build artifacts
+__pycache__/
+*.py[oc]
+build/
+dist/
+wheels/
+*.egg-info
+.pytest_cache/
+.coverage
+htmlcov/
+
+# Local dev, tests & evals (not needed in production image)
+docker-compose.yml
+tests/
+evals/
+README.md

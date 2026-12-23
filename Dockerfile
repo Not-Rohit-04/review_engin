@@ -9,6 +9,6 @@ RUN uv sync --frozen --no-dev --no-install-project
 COPY . .
 RUN uv sync --frozen --no-dev
 
-EXPOSE 8000
+EXPOSE 10000
 
-CMD ["uv","run","--no-dev","uvicorn","review_engin.main:app","--host","0.0.0.0","--port","8000"]
+CMD ["sh", "-c", "uvicorn review_engin.main:app --host 0.0.0.0 --port ${PORT:-8000}"]
