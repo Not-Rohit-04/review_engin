@@ -4,6 +4,7 @@ from typing import Any
 
 logger = logging.getLogger("review_engin.llm")
 logger.setLevel(logging.INFO)
+logger.propagate = False
 if not logger.handlers:
     _handler = logging.StreamHandler()
     _handler.setFormatter(logging.Formatter("%(message)s"))
@@ -31,8 +32,10 @@ def estimate_cost(
 
     return round(cost, 8)
 
+
 def _as_int_or_none(value: object) -> int | None:
     return value if isinstance(value, int) and not isinstance(value, bool) else None
+
 
 def log_llm_call(
     *,
@@ -45,7 +48,9 @@ def log_llm_call(
     error_type: str | None = None,
 ) -> None:
     input_token = _as_int_or_none(getattr(usage_metadata, "prompt_token_count", None))
-    output_token = _as_int_or_none(getattr(usage_metadata, "candidates_token_count", None))
+    output_token = _as_int_or_none(
+        getattr(usage_metadata, "candidates_token_count", None)
+    )
 
     payload: dict[str, Any] = {
         "event": "llm_call",
