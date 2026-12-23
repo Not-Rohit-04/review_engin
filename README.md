@@ -2,126 +2,137 @@
 
 [![CI](https://github.com/Not-Rohit-04/review_engin/actions/workflows/ci.yml/badge.svg)](https://github.com/Not-Rohit-04/review_engin/actions/workflows/ci.yml)
 
-Review Engin is an asynchronous REST API for managing products, sellers, and
-product reviews. It stores review aspects and provides product analytics,
-including rating summaries and seller/location breakdowns. When review aspects
-are omitted, it can optionally use Google Gemini to extract them from the
-review text.
+Review Engin is an asynchronous FastAPI service for product reviews, Gemini-powered aspect extraction, analytics, `pgvector` hybrid semantic search, and grounded question answering with SSE streaming.
 
-## Features
+## Live Demo
 
-- Create and query products, sellers, and reviews.
-- Filter reviews by product, seller, location, rating, aspect, or sentiment.
-- Verify sellers.
-- Summarize product ratings and review aspects; compare reviews by seller and
-  reviewer location.
-- Optionally extract review aspects with Gemini.
-- PostgreSQL persistence with Alembic migrations.
-- Interactive API documentation provided by FastAPI.
+- **Swagger UI:** https://review-engin.onrender.com/docs
+- **Base URL:** https://review-engin.onrender.com
 
-## Requirements
+> **Note:** Hosted on Render's free tier—the first request after 15 minutes of inactivity takes ~30–60 seconds to cold-start. LLM endpoints require an `X-API-Key` header.
 
-- Python 3.13 or later
-- [uv](https://docs.astral.sh/uv/)
-- Docker and Docker Compose (for the included PostgreSQL service)
+## Architecture
 
-## Configuration
-
-Create a `.env` file in the project root. For local development with the
-included Compose database, you can use:
-
-```dotenv
-POSTGRES_USER=postgres
-POSTGRES_PASSWORD=postgres
-POSTGRES_DB=review_engin
-DATABASE_URL=postgresql+asyncpg://postgres:postgres@localhost:5433/review_engin
-
-# Optional. If unset, review aspect extraction is skipped.
-GEMINI_API_KEY=
-# Optional; defaults to gemini-3.5-flash-lite.
-GEMINI_MODEL=gemini-3.5-flash-lite
-
-# Required to run tests. Use a separate, disposable database.
-TEST_DATABASE_URL=postgresql+asyncpg://postgres:postgres@localhost:5433/review_engin_test
+```mermaid
+flowchart LR
+    Client["Client / Swagger"] -->|"HTTP + X-API-Key"| API["FastAPI Async API<br/>Render Singapore + slowapi"]
+    API -->|"SQLAlchemy Async + Alembic"| Neon["Neon Postgres<br/>pgvector + HNSW"]
+    API -->|"Structured aspect extraction"| Gemini["Gemini API"]
+    API -->|"gemini-embedding-001"| Gemini
+    Gemini -->|"Grounded RAG + SSE streaming"| API
+    API -->|"JSON logs"| Telemetry["LLM Telemetry<br/>latency, TTFT, tokens, cost"]
 ```
 
-`DATABASE_URL` and `TEST_DATABASE_URL` must be async PostgreSQL connection URLs.
-The test fixtures create and drop tables in the database referenced by
-`TEST_DATABASE_URL`; do not point it at a database containing data you need.
+## Key Features
 
-## Run with Docker Compose
+- **Hybrid Semantic Search:** Async FastAPI + PostgreSQL/`pgvector` with an HNSW cosine index, SQLAlchemy Async, and Alembic migrations, combining semantic similarity with product, seller, location, and rating filters.
+- **Grounded Q&A & SSE Streaming:** `POST /product/{product_id}/ask` (JSON) and `POST /product/{product_id}/ask/stream` (Server-Sent Events) with review citations and explicit refusals when matching review context is insufficient.
+- **Aspect Extraction & Embeddings:** Optional Gemini structured aspect extraction when `aspects` are omitted on review creation, plus `gemini-embedding-001` embeddings.
+- **Resilience:** Tenacity exponential backoff retries for Gemini `429`, `503`, and timeout failures, with bounded retries for streaming.
+- **Security & Rate Limiting:** `X-API-Key` authentication and `slowapi` rate limits on protected LLM routes.
+- **Structured Telemetry:** JSON logs per Gemini call capturing `latency_ms`, `ttft_ms`, input/output token counts, and estimated cost.
 
-With Docker running and `.env` configured as above:
+## Evals, Testing & CI
+
+Run the golden evaluation suite against Gemini:
 
 ```sh
-docker compose up --build -d
-docker compose exec api uv run --no-dev alembic upgrade head
+uv run python evals/run_evals.py
 ```
 
-The API is available at <http://localhost:8000>. The PostgreSQL service is
-published on port `5433` on the host. Compose connects the API container to the
-database over the internal service network.
+- **Automated AI Evals:** **12/12 passing** across sarcasm, spam filtering, Hinglish reviews, direct and conflicting citations, unanswerable-question refusals, and prompt injection.
 
-Migrations are not run automatically when the API container starts. Apply them
-after starting the services and whenever the schema changes.
-
-To stop the services:
+Run the asynchronous `pytest` integration and security suite:
 
 ```sh
-docker compose down
+uv run python -m pytest -v
 ```
 
-## Run locally
+- **CI Pipeline:** GitHub Actions runs the full async `pytest` suite against `pgvector/pgvector:pg16` and reports coverage on every push. Configure `TEST_DATABASE_URL` separately—the test fixtures drop and recreate tables in the test database.
 
-Start only the database with Docker Compose, install the project dependencies,
-apply migrations, then start the API:
-
-```sh
-docker compose up -d db
-uv sync
-uv run alembic upgrade head
-uv run uvicorn review_engin.main:app --reload
-```
-
-The API listens on <http://localhost:8000>.
-
-## API documentation
-
-While the API is running, visit:
-
-- Swagger UI: <http://localhost:8000/docs>
-- ReDoc: <http://localhost:8000/redoc>
-- OpenAPI schema: <http://localhost:8000/openapi.json>
-
-## API overview
+## API Overview
 
 All request and response bodies use JSON. IDs are UUIDs.
 
 | Method | Path | Description |
 | --- | --- | --- |
 | `GET` | `/health` | Check API and database connectivity |
-| `POST` | `/product/` | Create a product; its SKU is generated by the API |
-| `GET` | `/product/` | List products; optionally filter by `category` |
+| `POST` | `/product/` | Create a product; SKU is generated by the API |
+| `GET` | `/product/` | List products, optionally filtered by `category` |
 | `GET` | `/product/{product_id}` | Get a product |
+| `POST` | `/product/{product_id}/ask` | Grounded JSON answer from matching reviews |
+| `POST` | `/product/{product_id}/ask/stream` | Grounded SSE answer from matching reviews |
 | `POST` | `/seller/` | Create a seller |
 | `GET` | `/seller/` | List sellers; optionally filter by `city`, `state`, or `is_verified` |
 | `GET` | `/seller/{seller_id}` | Get a seller |
 | `PATCH` | `/seller/{seller_id}/verify` | Mark a seller as verified |
-| `POST` | `/reviews/` | Create a review and optionally provide its aspects |
+| `POST` | `/reviews/` | Create a review; optionally extract aspects and embed it |
 | `GET` | `/reviews/` | List reviews with filters and pagination |
+| `GET` | `/reviews/search?q=...` | Semantic search with optional structured filters |
 | `GET` | `/reviews/{review_id}` | Get a review |
-| `GET` | `/analytics/products/{product_id}/summary` | Get rating distribution and aspect sentiment summary |
+| `GET` | `/analytics/products/{product_id}/summary` | Rating distribution and aspect sentiment summary |
 | `GET` | `/analytics/products/{product_id}/by-seller` | Compare reviews by seller |
 | `GET` | `/analytics/products/{product_id}/by-location` | Summarize reviews by reviewer location |
 
-List endpoints support `limit` (default `20`, maximum `100`) and `offset`
-(default `0`). Review filters include `product_id`, `seller_id`, `city`,
-`state`, `pincode`, `min_rating`, `max_rating`, `aspect`, and `sentiment`
-(`positive`, `neutral`, or `negative`).
+List endpoints support `limit` (default `20`, max `100`) and `offset` (default `0`). Semantic review search supports `product_id`, `seller_id`, `reviewer_city`, `reviewer_state`, `min_similarity`, and `limit`.
 
-### Example requests
+## Quickstart
 
-Create a product and seller, then use their returned IDs to create a review:
+### Requirements
+
+- Python 3.13+
+- [uv](https://docs.astral.sh/uv/)
+- Docker & Docker Compose (for local `pgvector` Postgres) or a Neon database
+
+### Configuration
+
+Copy `.env.example` to `.env` (or create `.env` in the project root) using the variables from `src/review_engin/config.py`:
+
+```dotenv
+POSTGRES_USER=postgres
+POSTGRES_PASSWORD=postgres
+POSTGRES_DB=review_engin
+
+DATABASE_URL=postgresql+asyncpg://postgres:postgres@localhost:5433/review_engin
+TEST_DATABASE_URL=postgresql+asyncpg://postgres:postgres@localhost:5433/review_engin_test
+
+# Optional. If unset, Gemini aspect extraction is skipped.
+GEMINI_API_KEY=your_gemini_api_key_here
+API_KEY=your_custom_auth_key
+
+# Optional overrides
+# GEMINI_MODEL=gemini-3.5-flash-lite
+# GEMINI_EMBEDDING_MODEL=gemini-embedding-001
+# EMBEDDING_DIMENSIONS=768
+```
+
+> Do not point `TEST_DATABASE_URL` at a database containing data you need—the test fixtures reset its tables on every run.
+
+### Run Locally
+
+```sh
+docker compose up -d db
+docker compose exec db createdb -U postgres review_engin_test
+uv sync
+uv run alembic upgrade head
+uv run uvicorn review_engin.main:app --reload
+```
+
+Or run both the API and database via Docker Compose:
+
+```sh
+docker compose up --build -d
+docker compose exec api alembic upgrade head
+```
+
+Local URLs:
+- API: http://localhost:8000
+- Swagger UI: http://localhost:8000/docs
+- ReDoc: http://localhost:8000/redoc
+
+## API Examples
+
+Create a product and seller:
 
 ```sh
 curl -X POST http://localhost:8000/product/ \
@@ -133,49 +144,52 @@ curl -X POST http://localhost:8000/seller/ \
   -d '{"name": "Example Store", "city": "Jaipur", "state": "Rajasthan"}'
 ```
 
-A review requires existing product and seller IDs. Its `overall_rating` must be
-between 1 and 5. Aspect ratings use the same range, and each aspect sentiment
-must be `positive`, `neutral`, or `negative`. For example:
-
-```json
-{
-  "product_id": "PRODUCT_UUID",
-  "seller_id": "SELLER_UUID",
-  "reviewer_city": "Jaipur",
-  "reviewer_state": "Rajasthan",
-  "overall_rating": 5,
-  "title": "Great sound",
-  "body": "The sound is clear and delivery was quick.",
-  "aspects": [
-    {
-      "aspect": "sound_quality",
-      "rating": 5,
-      "sentiment": "positive",
-      "snippet": "The sound is clear"
-    }
-  ]
-}
-```
-
-If `aspects` is omitted or empty, the API attempts extraction when
-`GEMINI_API_KEY` is configured. Without a key, or if extraction fails, the
-review is still created with no extracted aspects.
-
-## Tests
-
-Configure `TEST_DATABASE_URL` to point to a dedicated disposable PostgreSQL
-database. With the default Compose configuration, create the test database once:
+Create a review (`POST /reviews/` requires `X-API-Key` and is rate-limited to 20 requests/minute; if `aspects` is omitted and `GEMINI_API_KEY` is set, aspects are extracted automatically):
 
 ```sh
-docker compose exec db createdb -U postgres review_engin_test
+curl -X POST http://localhost:8000/reviews/ \
+  -H "Content-Type: application/json" \
+  -H "X-API-Key: your_custom_auth_key" \
+  -d '{
+    "product_id": "PRODUCT_UUID",
+    "seller_id": "SELLER_UUID",
+    "reviewer_city": "Jaipur",
+    "reviewer_state": "Rajasthan",
+    "overall_rating": 5,
+    "title": "Great sound",
+    "body": "The sound is clear and delivery was quick."
+  }'
 ```
 
-Then run the tests:
+Stream a grounded answer from the live Render deployment:
 
 ```sh
-uv sync
-uv run pytest
+curl -N -X POST "[https://review-engin.onrender.com/product/PRODUCT_UUID/ask/stream](https://review-engin.onrender.com/product/PRODUCT_UUID/ask/stream)" \
+  -H "Content-Type: application/json" \
+  -H "X-API-Key: your_custom_auth_key" \
+  -d '{
+    "question": "How is the battery life?",
+    "top_k": 5,
+    "min_similarity": 0.3
+  }'
 ```
 
-The tests use the configured test database and reset its tables. Keep it
-separate from any database whose contents you need to preserve.
+The SSE stream emits a `sources` event, one or more `chunk` events, an optional `error` event, and `[DONE]` on normal completion.
+
+## Deployment Notes
+
+The `Dockerfile` uses `python:3.13-slim`, `uv`, and Uvicorn listening on `${PORT:-8000}` (Render injects `PORT` at runtime).
+
+Set these environment variables in Render using Neon's `asyncpg` format:
+
+```dotenv
+DATABASE_URL=postgresql+asyncpg://USER:PASSWORD@HOST/DATABASE?ssl=require
+GEMINI_API_KEY=...
+API_KEY=...
+```
+
+Apply migrations against Neon before serving traffic:
+
+```sh
+uv run alembic upgrade head
+```
