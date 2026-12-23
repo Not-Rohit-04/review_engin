@@ -6,8 +6,8 @@ Review Engin is an asynchronous FastAPI service for product reviews, Gemini-powe
 
 ## Live Demo
 
-- **Swagger UI:** https://review-engin.onrender.com/docs
-- **Base URL:** https://review-engin.onrender.com
+- **Swagger UI:** <https://review-engin.onrender.com/docs>
+- **Base URL:** <https://review-engin.onrender.com>
 
 > **Note:** Hosted on Render's free tier—the first request after 15 minutes of inactivity takes ~30–60 seconds to cold-start. LLM endpoints require an `X-API-Key` header.
 
@@ -126,9 +126,10 @@ docker compose exec api alembic upgrade head
 ```
 
 Local URLs:
-- API: http://localhost:8000
-- Swagger UI: http://localhost:8000/docs
-- ReDoc: http://localhost:8000/redoc
+
+- API: <http://localhost:8000>
+- Swagger UI: <http://localhost:8000/docs>
+- ReDoc: <http://localhost:8000/redoc>
 
 ## API Examples
 
