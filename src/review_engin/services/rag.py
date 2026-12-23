@@ -104,7 +104,7 @@ async def stream_product_question(
                             ),
                         )
                         async for chunk in stream:
-                            if getattr(chunk, "usage_metdata", None) is not None:
+                            if getattr(chunk, "usage_metadata", None) is not None:
                                 usage = chunk.usage_metadata
                             if chunk.text:
                                 if ttft_ms is None:
@@ -118,7 +118,7 @@ async def stream_product_question(
             status="ok",
             latency_ms=(time.perf_counter() - start) * 1000,
             ttft_ms=ttft_ms,
-            usage_metdata=usage,
+            usage_metadata=usage,
         )
 
     except Exception as exc:
